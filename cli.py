@@ -5,7 +5,7 @@
     python cli.py topology             inspect host/device classification, routes & ARP map
     python cli.py watch                sample latency, jitter, packet loss & throughput
     python cli.py endpoint             run/inspect Endpoint Security posture summary
-    python cli.py report --save r.json export structured anonymized report (default)
+    python cli.py report --save r.json export structured read-only CLI report
     python cli.py verify FILE          verify a NetGit file against SHA-256 checksums
 """
 from __future__ import annotations

@@ -1,3 +1,13 @@
+## NetGit 5.2.6
+
+**Direct, non-anonymized Linux-ready CLI diagnostics & reporting release with a two-line startup tagline, real host/IP startup visibility, and unified `i.sh` installation.**
+
+### What's new in 5.2.6
+
+- **Direct Real-Host CLI Output (`core/cli_app.py`, `core/cli_ui.py`, `cli.py`):** Removed CLI anonymization flags (`--no-anonymize`), interactive anonymization toggles, and `ANONYMIZED` / `RAW` / `Privacy Mode` labels across banners, scans, topology, watch telemetry, endpoint posture, report comparisons, peers, Nmap, Wireshark, and report exports so real hosts, IPs, and MACs are shown directly while staying strictly read-only with zero fixing commands.
+- **Startup Banner Tagline (`core/cli_ui.py`):** Displays the subtle muted-cyan 2-line tagline immediately below the startup system status box and right above `MAIN MENU` (with ASCII fallback on non-UTF-8 terminals).
+- **One-Line Linux Installer (`i.sh`):** Clones/updates `siyaskc/NetGit-CLI` (`main`), handles optional dependencies cleanly, and installs the `netgit` executable command.
+
 ## NetGit 5.2.5
 
 **Fixes unstyled raw HTML in Linux browser fallback mode by authenticating local static UI assets (`styles.css`, `app.js`, `/_netgit/bridge.js`) via session cookies and tokenized URLs.**

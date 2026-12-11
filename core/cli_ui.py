@@ -31,6 +31,16 @@ ASCII_LOGO_ROWS = (
 )
 
 
+STARTUP_TAGLINE_LINES = (
+    "no sudo, no drama, just raw L1–L7 packet tea ☕📡",
+    "staying lowkey in anonymized mode—peeking at your network posture without touching a single config 🥷🔒",
+)
+ASCII_STARTUP_TAGLINE_LINES = (
+    "no sudo, no drama, just raw L1-L7 packet tea",
+    "staying lowkey in anonymized mode--peeking at your network posture without touching a single config",
+)
+
+
 def strip_ansi(text: str) -> str:
     return _ANSI_RE.sub("", text)
 
@@ -42,7 +52,7 @@ def visible_len(text: str) -> int:
 def supports_unicode(stream) -> bool:
     enc = getattr(stream, "encoding", None) or "utf-8"
     try:
-        "┌─┬─┐│├─┼─┤└─┴─┘█╔═╗▶".encode(enc)
+        "┌─┬─┐│├─┼─┤└─┴─┘█╔═╗▶–—☕📡🥷🔒".encode(enc)
         return True
     except (UnicodeEncodeError, LookupError):
         return False
@@ -86,6 +96,9 @@ class Theme:
 
     def dim(self, text: str) -> str:
         return self.wrap(text, "90")
+
+    def muted(self, text: str) -> str:
+        return self.wrap(text, "2;36")
 
     def ok(self, text: str) -> str:
         return self.wrap(text, "1;92")
@@ -172,7 +185,6 @@ def render_banner(
     version: str,
     platform_name: str,
     privilege: str,
-    anonymized: bool,
     hostname: str,
     os_label: str,
     adapter: str,
@@ -181,7 +193,7 @@ def render_banner(
     unicode: bool = True,
     theme: Theme | None = None,
 ) -> str:
-    """Render the NetGit startup banner with 0/1 binary encoding and block lettering."""
+    """Render the NetGit startup banner with 0/1 binary encoding, block lettering, status box, and tagline."""
     theme = theme or Theme(False)
     box_w = max(76, min(80, width))
     inner = box_w - 4
@@ -196,17 +208,16 @@ def render_banner(
     lines.append(theme.bold(_pad_visible(tagline, inner, "center", unicode=unicode)))
     lines.append("---")
 
-    privacy_label = "ANONYMIZED" if anonymized else "RAW"
-    meta_a = (
-        f"Ver: v{version} | Platform: {platform_name} | "
-        f"Priv: {privilege} | Mode: {privacy_label}"
-    )
+    meta_a = f"Ver: v{version}  |  Platform: {platform_name}  |  Priv: {privilege}"
     meta_b = f"Host: {hostname or '-'}  |  OS: {os_label or platform_name}"
     meta_c = f"Interface: {adapter or 'None'}  |  Local IP: {local_ip or '-'}"
     lines.append(_clip_visible(meta_a, inner, unicode=unicode))
     lines.append(_clip_visible(meta_b, inner, unicode=unicode))
     lines.append(_clip_visible(meta_c, inner, unicode=unicode))
-    return render_box(lines, width=box_w, unicode=unicode, theme=theme)
+    box = render_box(lines, width=box_w, unicode=unicode, theme=theme)
+    subtitle_rows = STARTUP_TAGLINE_LINES if unicode else ASCII_STARTUP_TAGLINE_LINES
+    subtitle = "\n".join(theme.muted(row) for row in subtitle_rows)
+    return f"{box}\n{subtitle}"
 
 
 def render_section(title: str, *, width: int = 84, unicode: bool = True, theme: Theme | None = None) -> str:

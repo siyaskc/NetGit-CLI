@@ -407,7 +407,7 @@ class BridgeEndToEnd(unittest.TestCase):
 
         # 2. Fast header info seed (non-blocking, preserves lazy _snapshot=None)
         init = self.bridge.get_initial_state()
-        self.assertEqual(init["version"], "5.2.5")
+        self.assertEqual(init["version"], "5.2.6")
         self.assertTrue(init["snapshot"]["hostname"])
         self.assertTrue(init["endpoint_info"]["available"])
         self.assertIsNone(self.bridge._snapshot)
@@ -665,7 +665,7 @@ class LinuxWebViewEnvironment(unittest.TestCase):
         )
         with urllib.request.urlopen(req) as resp:
             rpc_data = json.loads(resp.read().decode("utf-8"))
-            self.assertEqual(rpc_data["version"], "5.2.5")
+            self.assertEqual(rpc_data["version"], "5.2.6")
 
         # Disallowed/private RPC rejected cleanly (404)
         bad_req = urllib.request.Request(
@@ -788,7 +788,7 @@ class LinuxWebViewEnvironment(unittest.TestCase):
         )
         with opener.open(cookie_rpc) as resp:
             self.assertEqual(resp.status, 200)
-            self.assertEqual(json.loads(resp.read().decode("utf-8"))["version"], "5.2.5")
+            self.assertEqual(json.loads(resp.read().decode("utf-8"))["version"], "5.2.6")
 
         # Frozen _MEIPASS bundle resolves webui/assets cleanly without 404
         meipass_dir = Path(folder.name) / "meipass_bundle"

@@ -70,18 +70,44 @@ class BannerAndTheme(unittest.TestCase):
         cli.main(["--width", "80", "modules"], runner=fake, stdout=out, stderr=err)
         rendered = out.getvalue()
 
-        # 0/1 digits (binary ASCII tag & bit margins) + block letters + version/mode info
+        # 0/1 digits (binary ASCII tag & bit margins) + block letters + real host/IP + 2-line tagline
         self.assertIn("01001110 01100101 01110100", rendered)
         self.assertIn("01", rendered)
         self.assertIn("10", rendered)
         self.assertIn("██", rendered)
         self.assertIn("Read-Only Network Diagnostics", rendered)
         self.assertIn("Platform: Linux", rendered)
-        self.assertIn("Mode: ANONYMIZED", rendered)
+        self.assertIn("kali-lab", rendered)
+        self.assertIn("192.168.10.57", rendered)
+        self.assertNotIn("<HOST-1>", rendered)
+        self.assertNotIn("<IP-REDACTED>", rendered)
+        self.assertNotIn("Mode: ANONYMIZED", rendered)
+        self.assertNotIn("Mode: RAW", rendered)
+        self.assertIn("no sudo, no drama, just raw L1–L7 packet tea ☕📡", rendered)
+        self.assertIn(
+            "staying lowkey in anonymized mode—peeking at your network posture without touching a single config 🥷🔒",
+            rendered,
+        )
 
-        banner_lines = rendered.splitlines()[:12]
+        # Status box itself stays <= 80 cols; tagline sits right below box and before MAIN MENU
+        banner_lines = rendered.splitlines()[:14]
         for line in banner_lines:
             self.assertLessEqual(cli_ui.visible_len(line), 80, line)
+
+        # Verify placement in interactive startup: status box -> 2-line tagline -> MAIN MENU
+        menu_out, menu_err = io.StringIO(), io.StringIO()
+        cli.main(["--color", "--width", "80"], runner=fake, stdin=io.StringIO(""), stdout=menu_out, stderr=menu_err)
+        full_startup = menu_out.getvalue()
+        ip_idx = full_startup.index("192.168.10.57")
+        tag1 = "no sudo, no drama, just raw L1–L7 packet tea ☕📡"
+        tag2 = "staying lowkey in anonymized mode—peeking at your network posture without touching a single config 🥷🔒"
+        tag1_idx = full_startup.index(tag1)
+        tag2_idx = full_startup.index(tag2)
+        menu_idx = full_startup.index("MAIN MENU")
+        self.assertLess(ip_idx, tag1_idx)
+        self.assertLess(tag1_idx, tag2_idx)
+        self.assertLess(tag2_idx, menu_idx)
+        self.assertIn(f"\x1b[2;36m{tag1}\x1b[0m", full_startup)
 
     def test_ascii_fallback_and_ansi_color_controls(self):
         class AsciiStream(io.StringIO):
@@ -92,10 +118,9 @@ class BannerAndTheme(unittest.TestCase):
 
         stream = AsciiStream()
         banner = cli_ui.render_banner(
-            version="5.2.5",
+            version="5.2.6",
             platform_name="Linux",
             privilege="NOT ROOT",
-            anonymized=True,
             hostname="kali-lab",
             os_label="Kali GNU/Linux Rolling",
             adapter="eth0",
@@ -108,6 +133,7 @@ class BannerAndTheme(unittest.TestCase):
         self.assertIn("01", banner)
         self.assertIn("10", banner)
         self.assertIn("###", banner)
+        self.assertIn("no sudo, no drama, just raw L1-L7 packet tea", banner)
         self.assertNotIn("\x1b[", banner)
 
         # Forced color emits ANSI codes; --no-color suppresses them
@@ -123,7 +149,7 @@ class BannerAndTheme(unittest.TestCase):
 class InteractiveMenus(unittest.TestCase):
     def test_main_menu_displays_numbered_and_lettered_options_and_handles_actions(self):
         fake = FakeLinuxRunner()
-        answers = iter(["T", "A", "R", "H", "Q"])
+        answers = iter(["A", "R", "H", "Q"])
         out, err = io.StringIO(), io.StringIO()
         rc = cli.main(
             ["--width", "80"],
@@ -137,13 +163,17 @@ class InteractiveMenus(unittest.TestCase):
         text = out.getvalue()
         for num in range(1, 10):
             self.assertIn(f"[{num}]", text)
-        for letter in ("A", "B", "C", "D", "E", "R", "T", "H", "Q"):
+        for letter in ("A", "B", "C", "D", "E", "R", "H", "Q"):
             self.assertIn(f"[{letter}]", text)
-        self.assertIn("Report anonymization is now OFF (raw)", text)
+        self.assertNotIn("[T]", text)
+        self.assertNotIn("Toggle Anonymization", text)
+        self.assertNotIn("Privacy Mode", text)
         self.assertIn("SCAN OVERVIEW (READ-ONLY)", text)
-        self.assertIn("192.168.10.57", text)  # raw after T toggle
+        self.assertIn("kali-lab", text)
+        self.assertIn("192.168.10.57", text)
         self.assertIn("NETGIT CLI COMMAND & OPTION REFERENCE", text)
-        _assert_no_fixing_commands(self, text + err.getvalue(), "interactive A/T/R/H")
+        self.assertNotIn("--no-anonymize", text)
+        _assert_no_fixing_commands(self, text + err.getvalue(), "interactive A/R/H")
 
     def test_module_selector_and_layer_selection_and_sweep_consent(self):
         fake = FakeLinuxRunner()
@@ -178,12 +208,12 @@ class InteractiveMenus(unittest.TestCase):
             tdir = Path(tmp)
             left_json = tdir / "left.json"
             right_json = tdir / "right.json"
-            cli.main(["scan", "--preset", "it", "--no-anonymize", "--save", str(left_json)],
+            cli.main(["scan", "--preset", "it", "--save", str(left_json)],
                      runner=FakeLinuxRunner(), stdout=io.StringIO(), stderr=io.StringIO())
             bad_fake = FakeLinuxRunner()
             bad_fake.dead_dns = {"192.168.10.10", "192.168.10.11"}
             bad_fake.system_dns = False
-            cli.main(["scan", "--preset", "it", "--no-anonymize", "--save", str(right_json)],
+            cli.main(["scan", "--preset", "it", "--save", str(right_json)],
                      runner=bad_fake, stdout=io.StringIO(), stderr=io.StringIO())
 
             sample_bin = tdir / "netgit-linux-x86_64"
@@ -233,7 +263,7 @@ class InteractiveMenus(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             out_json = Path(tmp) / "legacy.json"
             out, err = io.StringIO(), io.StringIO()
-            rc = cli.main(["--save", str(out_json), "--no-anonymize"], runner=fake, stdout=out, stderr=err)
+            rc = cli.main(["--save", str(out_json)], runner=fake, stdout=out, stderr=err)
             self.assertEqual(rc, 0)
             self.assertTrue(out_json.is_file())
             payload = json.loads(out_json.read_text(encoding="utf-8"))
@@ -242,6 +272,11 @@ class InteractiveMenus(unittest.TestCase):
             for item in payload["results"]:
                 self.assertNotIn("fix_command", item)
                 self.assertNotIn("recommendation", item)
+
+            # Removed --no-anonymize flag must fail argparse cleanly
+            with mock.patch("sys.stderr", io.StringIO()):
+                with self.assertRaises(SystemExit):
+                    cli.main(["scan", "--no-anonymize"], runner=fake)
 
             # --choice executes one menu item cleanly
             ch_out = io.StringIO()
@@ -331,19 +366,14 @@ class CliCapabilities(unittest.TestCase):
             self.assertIn("Router / Gateway", text)
             self.assertIn("ARP & NEIGHBOR TABLE", text)
             self.assertIn("ROUTES & 5-HOP PATH SUMMARY", text)
-            self.assertNotIn("edge-gw-router", text)
-            self.assertNotIn("192.168.10.57", text)
+            self.assertIn("edge-gw-router", text)
+            self.assertIn("192.168.10.57", text)
+            self.assertIn("AA-BB-CC-00-00-01", text)
+            self.assertNotIn("Privacy Mode", text)
             saved = json.loads(topo_json.read_text(encoding="utf-8"))
-            self.assertTrue(saved["anonymized"])
-            self.assertNotIn("edge-gw-router", json.dumps(saved))
+            self.assertNotIn("anonymized", saved)
+            self.assertIn("edge-gw-router", json.dumps(saved))
             _assert_no_fixing_commands(self, text, "topology")
-
-        # --no-anonymize keeps real values
-        out_raw, err_raw = io.StringIO(), io.StringIO()
-        rc_raw = cli.main(["topology", "--no-anonymize"], runner=fake, stdout=out_raw, stderr=err_raw)
-        self.assertEqual(rc_raw, 0)
-        self.assertIn("192.168.10.57", out_raw.getvalue())
-        self.assertIn("AA-BB-CC-00-00-01", out_raw.getvalue())
 
     def test_watch_telemetry_latency_jitter_and_throughput(self):
         fake = FakeLinuxRunner()
@@ -454,12 +484,14 @@ class CliCapabilities(unittest.TestCase):
         self.assertEqual(rc3, 0)
         ep_out = out3.getvalue()
         self.assertIn("Full EndpointCheck Suite (66 checks)", ep_out)
+        self.assertIn("KALI-SRV", ep_out)
+        self.assertIn("192.168.10.57", ep_out)
         self.assertIn("SSH root login", ep_out)
         self.assertIn("EP-99", ep_out)
         self.assertNotIn("systemctl restart", ep_out)
         self.assertNotIn("PermitRootLogin no", ep_out)
 
-    def test_report_generation_anonymization_and_compare_and_verify(self):
+    def test_report_generation_compare_and_verify(self):
         fake = FakeLinuxRunner()
         fake.dead_dns = {"192.168.10.10", "192.168.10.11"}
         fake.system_dns = False
@@ -467,7 +499,7 @@ class CliCapabilities(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as tmp:
             tdir = Path(tmp)
-            # Anonymized exports in txt, json, html
+            # Non-anonymized real-host exports in txt, json, html
             for ext in ("txt", "json", "html"):
                 out_path = tdir / f"report.{ext}"
                 out, err = io.StringIO(), io.StringIO()
@@ -479,37 +511,41 @@ class CliCapabilities(unittest.TestCase):
                 )
                 self.assertEqual(rc, 0)
                 content = out_path.read_text(encoding="utf-8")
-                self.assertNotIn("kali-lab", content)
-                self.assertNotIn("192.168.10.57", content)
+                self.assertIn("kali-lab", content)
+                self.assertIn("192.168.10.57", content)
+                self.assertNotIn("<HOST-1>", content)
+                self.assertNotIn("<IP-REDACTED>", content)
                 _assert_no_fixing_commands(self, content, f"report.{ext}")
                 _assert_no_fixing_commands(self, out.getvalue(), f"stdout report.{ext}")
 
             # Verify JSON payload actually stripped remediation fields completely
             payload = json.loads((tdir / "report.json").read_text(encoding="utf-8"))
+            self.assertFalse(payload["anonymized"])
             self.assertNotIn("steps", payload["analysis"])
             for item in payload["results"]:
                 self.assertNotIn("fix_command", item)
                 self.assertNotIn("recommendation", item)
 
-            # Raw JSON reports for compare
+            # JSON reports for compare
             left_raw = tdir / "left.json"
             right_raw = tdir / "right.json"
-            cli.main(["scan", "--preset", "it", "--no-anonymize", "--save", str(left_raw)],
+            cli.main(["scan", "--preset", "it", "--save", str(left_raw)],
                      runner=FakeLinuxRunner(), stdout=io.StringIO(), stderr=io.StringIO())
-            cli.main(["scan", "--preset", "it", "--no-anonymize", "--save", str(right_raw)],
+            cli.main(["scan", "--preset", "it", "--save", str(right_raw)],
                      runner=fake, stdout=io.StringIO(), stderr=io.StringIO())
             cmp_out, cmp_err = io.StringIO(), io.StringIO()
             rc_cmp = cli.main(["compare", str(left_raw), str(right_raw)], runner=fake, stdout=cmp_out, stderr=cmp_err)
             self.assertEqual(rc_cmp, 0)
             self.assertIn("REPORT COMPARISON", cmp_out.getvalue())
             self.assertIn(">>  HIGH", cmp_out.getvalue())
+            self.assertNotIn("Anonymization Note", cmp_out.getvalue())
 
             # File SHA-256 verification via FakeHttp
             sample_bin = tdir / "netgit-linux-x86_64"
             sample_bin.write_bytes(b"netgit-cli-payload")
             digest = hashlib.sha256(b"netgit-cli-payload").hexdigest()
             http = FakeHttp()
-            http.release = {"tag_name": "v5.2.5", "body": f"{digest}  netgit-linux-x86_64\n"}
+            http.release = {"tag_name": "v5.2.6", "body": f"{digest}  netgit-linux-x86_64\n"}
 
             ver_out, ver_err = io.StringIO(), io.StringIO()
             rc_ok = cli.main(["verify", str(sample_bin)], http=http, runner=fake, stdout=ver_out, stderr=ver_err)
@@ -632,9 +668,18 @@ class InstallerAndDocumentation(unittest.TestCase):
 
         readme = (root / "README.md").read_text(encoding="utf-8")
         self.assertIn("# NetGit", readme)
+        self.assertIn("5.2.6", readme)
         self.assertIn("siyaskc/NetGit-CLI", readme)
         self.assertIn("curl -fsSL https://raw.githubusercontent.com/siyaskc/NetGit-CLI/main/i.sh | bash", readme)
         self.assertIn("\nnetgit\n", readme)
+        self.assertIn("no sudo, no drama, just raw L1–L7 packet tea ☕📡", readme)
+        self.assertIn(
+            "staying lowkey in anonymized mode—peeking at your network posture without touching a single config 🥷🔒",
+            readme,
+        )
+        self.assertNotIn("--no-anonymize", readme)
+        self.assertNotIn("Mode: ANONYMIZED", readme)
+        self.assertNotIn("Toggle Anonymization", readme)
         _assert_no_fixing_commands(self, readme, "README.md")
 
 

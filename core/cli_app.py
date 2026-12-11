@@ -11,7 +11,6 @@ from pathlib import Path
 from typing import Any, Callable, Sequence
 
 from . import __version__, osinfo
-from .anonymize import Anonymizer, collect_secrets
 from .cli_ui import (
     Column,
     Theme,
@@ -34,7 +33,6 @@ from .export import build_payload, default_filename, save_report, strip_remediat
 from .models import CheckResult, Layer, ScanOptions, Status
 from .netutil import is_valid_target
 from .profiles import BY_KEY, GROUPS, IT_DEFAULT, MODULES, PRESETS, ordered
-from .redact import ReportAnonymizer
 from .runner import Runner
 from .scanner import Scanner
 from .snapshot import Snapshot
@@ -215,7 +213,6 @@ class CliSession:
         stdin=None,
         stdout=None,
         stderr=None,
-        anonymize: bool = True,
         color: bool | None = None,
         width: int | None = None,
         input_fn: Callable[[str], str] | None = None,
@@ -227,7 +224,6 @@ class CliSession:
         self.stdin = stdin if stdin is not None else sys.stdin
         self.stdout = stdout if stdout is not None else sys.stdout
         self.stderr = stderr if stderr is not None else sys.stderr
-        self.anonymize = bool(anonymize)
         self._color_override = color
         self._width_override = width
         self._input_fn = input_fn
@@ -299,13 +295,12 @@ class CliSession:
     def render_startup_banner(self) -> str:
         info = self._ensure_header_info()
         plat = getattr(self.runner, "platform", osinfo.SYSTEM)
-        host = "<HOST-1>" if self.anonymize and info.get("hostname") not in (None, "", "Unknown") else info.get("hostname", "-")
-        ip = "<IP-REDACTED>" if self.anonymize and info.get("local_ip") not in (None, "", "-", "None") else info.get("local_ip", "-")
+        host = info.get("hostname") or "-"
+        ip = info.get("local_ip") or "-"
         return render_banner(
             version=__version__,
             platform_name=plat,
             privilege=self._privilege_badge(),
-            anonymized=self.anonymize,
             hostname=host,
             os_label=info.get("os") or plat,
             adapter=info.get("adapter") or "None",
@@ -403,9 +398,8 @@ class CliSession:
         self._snapshot = report.snapshot
         return report, analysis
 
-    def format_scan_report(self, report, analysis, *, anonymize: bool | None = None) -> str:
-        anon = self.anonymize if anonymize is None else bool(anonymize)
-        payload = build_payload(report, analysis, anonymize=anon, include_remediation=False)
+    def format_scan_report(self, report, analysis) -> str:
+        payload = build_payload(report, analysis, anonymize=False, include_remediation=False)
         payload = strip_remediation(payload)
 
         w = self.width
@@ -426,7 +420,6 @@ class CliSession:
             ("Active Adapter", str(sys_info.get("adapter") or "None")),
             ("Local IP", str(sys_info.get("local_ip") or "None")),
             ("Generated", f"{payload.get('generated', '')} ({payload.get('duration_s', 0)} s)"),
-            ("Privacy Mode", "Anonymized (default)" if payload.get("anonymized") else "Raw (--no-anonymize)"),
             ("Verdict", t.level(verdict_lvl, verdict_label)),
             ("Status Counts", "  ".join(f"{k}:{counts.get(k, 0)}" for k in ("FAIL", "WARN", "PASS", "INFO", "SKIP"))),
         ]
@@ -602,15 +595,13 @@ class CliSession:
         return render_box(lines, width=min(84, self.width), unicode=self.unicode, theme=self.theme,
                           title="NETWORK PATH TOPOLOGY")
 
-    def cmd_topology(self, *, anonymize: bool | None = None, refresh: bool = False,
-                     save_path: str = "") -> int:
-        anon = self.anonymize if anonymize is None else bool(anonymize)
+    def cmd_topology(self, *, refresh: bool = False, save_path: str = "") -> int:
         snap = self._collect_snapshot(refresh=refresh)
         if self._report is None or refresh:
             # Lightweight topology + route/arp probe if full scan has not been run yet
             self.run_scan(modules=["topology", "path", "vlan"], show_progress=False)
             snap = self._snapshot or snap
-        data = extract_topology(self._report, snap, anonymize=anon)
+        data = extract_topology(self._report, snap, anonymize=False)
         dev = dict(data.device_info or classify_device(hostname=data.hostname, os_name=snap.computer.get("os", ""),
                                                        adapter=data.adapter, vlan=data.vlan))
         adapter_obj = snap.active_adapter or {}
@@ -626,7 +617,6 @@ class CliSession:
             ("Default Gateway", f"{data.gateway or 'None'}" + (f" ({data.gateway_mac})" if data.gateway_mac else "")),
             ("DNS Servers", ", ".join(data.dns_servers) or "None"),
             ("Internet Reachability", "Reachable" if data.internet_ok is True else "Unreachable" if data.internet_ok is False else "Not tested"),
-            ("Privacy Mode", "Anonymized" if data.anonymized else "Raw"),
         ]
         blocks = [
             render_kv_panel("TOPOLOGY & HOST / DEVICE INFO", pairs, width=w, unicode=u, theme=t),
@@ -691,7 +681,6 @@ class CliSession:
         if save_path:
             out_path = self._write_cli_text_or_json(save_path, rendered, {
                 "schema": "netgit.topology/1",
-                "anonymized": data.anonymized,
                 "hostname": data.hostname,
                 "device_info": dev,
                 "adapter": data.adapter,
@@ -704,7 +693,7 @@ class CliSession:
                 "neighbors": [vars(n) for n in data.neighbors],
                 "routes": data.routes,
                 "hops": data.hops,
-            }, anon=anon)
+            })
             self.err(f"Saved topology output: {out_path}")
         return 0
 
@@ -727,11 +716,9 @@ class CliSession:
         targets: Sequence[str] | None = None,
         samples: int = 5,
         interval: float = 0.5,
-        anonymize: bool | None = None,
         save_path: str = "",
         show_live: bool = True,
     ) -> int:
-        anon = self.anonymize if anonymize is None else bool(anonymize)
         chosen_targets = [t.strip() for t in (targets or []) if t.strip()] or self._default_watch_targets()
         if len(chosen_targets) > 6:
             raise ValueError(f"Watch supports up to 6 targets at once ({len(chosen_targets)} given).")
@@ -767,10 +754,9 @@ class CliSession:
             else:
                 pri, lvl = priority_badge("PASS"), "PASS"
 
-            disp_target = self._anonymize_text(t_name, snap) if anon else t_name
             rows.append((
                 pri,
-                disp_target,
+                t_name,
                 str(st.sent),
                 f"{st.loss_pct:.1f}%",
                 str(st.drops),
@@ -784,8 +770,6 @@ class CliSession:
 
         w, u, t = self.width, self.unicode, self.theme
         verdict = mon.verdict(gateway)
-        if anon:
-            verdict = self._anonymize_text(verdict, snap)
 
         blocks = [
             render_section("WATCH TELEMETRY — LATENCY, JITTER & PACKET LOSS", width=w, unicode=u, theme=t),
@@ -834,7 +818,7 @@ class CliSession:
             "link_speed": link_speed,
             "targets": [
                 {
-                    "target": self._anonymize_text(name, snap) if anon else name,
+                    "target": name,
                     "sent": st.sent, "lost": st.lost, "loss_pct": st.loss_pct, "drops": st.drops,
                     "min_ms": st.min_ms, "avg_ms": st.avg_ms, "max_ms": st.max_ms, "jitter_ms": st.jitter_ms,
                 }
@@ -842,26 +826,13 @@ class CliSession:
             ],
         }
         if save_path:
-            out_path = self._write_cli_text_or_json(save_path, rendered, {"schema": "netgit.watch/1", **self._last_watch}, anon=anon)
+            out_path = self._write_cli_text_or_json(save_path, rendered, {"schema": "netgit.watch/1", **self._last_watch})
             self.err(f"Saved watch telemetry: {out_path}")
         return 0
 
     # ------------------------------------------------------------------
     # Endpoint Security Posture
     # ------------------------------------------------------------------
-    def _anonymize_text(self, text: str, snap: Snapshot | None = None) -> str:
-        secrets: dict[str, str] = {}
-        if self._report is not None:
-            secrets.update(collect_secrets(self._report))
-        elif snap is not None:
-            if snap.computer.get("hostname"):
-                secrets[snap.computer["hostname"]] = "HOST"
-            if snap.computer.get("user"):
-                secrets[snap.computer["user"]] = "USER"
-            if snap.computer.get("domain"):
-                secrets[snap.computer["domain"]] = "DOMAIN"
-        return ReportAnonymizer(secrets).text(str(text or ""))
-
     def _collect_local_posture(self, snap: Snapshot) -> tuple[dict[str, str], list[_PostureFinding], list[dict[str, str]]]:
         """Strictly read-only unprivileged local endpoint posture assessment."""
         from .checks import ALL_CHECKS, Context
@@ -966,19 +937,14 @@ class CliSession:
         not_checked_items: Sequence[dict[str, str]],
         duration_s: float = 0.0,
         note: str = "",
-        anonymize: bool = True,
-        snap: Snapshot | None = None,
     ) -> str:
         w, u, t = self.width, self.unicode, self.theme
 
-        def mask(val: str) -> str:
-            return self._anonymize_text(val, snap) if anonymize else str(val or "")
-
         dev_pairs = [
             ("Audit Mode", mode_label),
-            ("Hostname", mask(device.get("hostname") or "-")),
-            ("IP Address", mask(device.get("ip_address") or "-")),
-            ("Operating System", mask(device.get("os") or "-")),
+            ("Hostname", str(device.get("hostname") or "-")),
+            ("IP Address", str(device.get("ip_address") or "-")),
+            ("Operating System", str(device.get("os") or "-")),
             ("Privilege", self._privilege_badge()),
             ("Checks Summary", f"GOOD {counts.get('good', 0)}  |  BAD {counts.get('bad', 0)}  |  NOT CHECKED {counts.get('not_checked', 0)}"),
             ("Severity Breakdown", (
@@ -1010,8 +976,8 @@ class CliSession:
                     priority_badge(sev),
                     str(f.get("id") or "-"),
                     sev,
-                    mask(str(f.get("title") or "")),
-                    mask(_sanitize_readonly_text(str(f.get("description") or ""))),
+                    str(f.get("title") or ""),
+                    _sanitize_readonly_text(str(f.get("description") or "")),
                 ))
                 levels.append(sev)
             blocks.append(render_table(
@@ -1042,8 +1008,8 @@ class CliSession:
                     priority_badge(sev if st == "BAD" else st),
                     st,
                     str(f.get("id") or "-"),
-                    mask(str(f.get("title") or "")),
-                    mask(_sanitize_readonly_text(str(f.get("description") or ""))),
+                    str(f.get("title") or ""),
+                    _sanitize_readonly_text(str(f.get("description") or "")),
                 ))
                 all_levels.append(sev if st == "BAD" else st)
             blocks.append(render_section("ALL EVALUATED ENDPOINT CONTROLS", width=w, unicode=u, theme=t))
@@ -1067,8 +1033,8 @@ class CliSession:
         if pocs:
             poc_rows = [
                 (priority_badge(str(f.get("severity") or "LOW").upper()),
-                 f"{f.get('poc_id') or f.get('id')} ({mask(str(f.get('title') or ''))})",
-                 mask(" ".join(str(f.get("poc_text") or "").splitlines())[:280]))
+                 f"{f.get('poc_id') or f.get('id')} ({f.get('title') or ''})",
+                 " ".join(str(f.get("poc_text") or "").splitlines())[:280])
                 for f in pocs[:15]
             ]
             blocks.append(render_section("READ-ONLY EVIDENCE / PROOF EXCERPTS", width=w, unicode=u, theme=t))
@@ -1086,7 +1052,7 @@ class CliSession:
             ))
 
         if not_checked_items:
-            nc_rows = [(mask(str(item.get("title") or "")), mask(str(item.get("reason") or "")))
+            nc_rows = [(str(item.get("title") or ""), str(item.get("reason") or ""))
                        for item in not_checked_items[:20]]
             blocks.append(render_section("CONTROLS NOT CHECKED", width=w, unicode=u, theme=t))
             blocks.append(render_table(
@@ -1110,10 +1076,8 @@ class CliSession:
         posture_only: bool = False,
         report_html: str = "",
         label: str = "",
-        anonymize: bool | None = None,
         save_path: str = "",
     ) -> int:
-        anon = self.anonymize if anonymize is None else bool(anonymize)
         snap = self._collect_snapshot()
 
         if report_html:
@@ -1134,16 +1098,14 @@ class CliSession:
                 severity_counts=sev_counts,
                 findings=findings,
                 not_checked_items=not_checked_items,
-                anonymize=anon,
-                snap=snap,
             )
             self.out(rendered)
             if save_path:
                 self._write_cli_text_or_json(save_path, rendered, {
-                    "schema": "netgit.endpoint/1", "anonymized": anon,
+                    "schema": "netgit.endpoint/1",
                     "device": parsed.get("device", {}), "severity_counts": sev_counts,
                     "findings": findings, "not_checked_items": not_checked_items,
-                }, anon=anon)
+                })
             return 0
 
         if not posture_only:
@@ -1168,17 +1130,15 @@ class CliSession:
                         findings=findings,
                         not_checked_items=outcome.not_checked_items,
                         duration_s=outcome.duration_s,
-                        anonymize=anon,
-                        snap=snap,
                     )
                     self.out(rendered)
                     if save_path:
                         self._write_cli_text_or_json(save_path, rendered, {
-                            "schema": "netgit.endpoint/1", "anonymized": anon,
+                            "schema": "netgit.endpoint/1",
                             "device": outcome.device, "severity_counts": outcome.severity_counts,
                             "good": outcome.good, "bad": outcome.bad, "not_checked": outcome.not_checked,
                             "findings": findings, "not_checked_items": outcome.not_checked_items,
-                        }, anon=anon)
+                        })
                     return 0
                 if suite and not outcome.needs_admin:
                     self.err(f"Endpoint Security check could not complete: {outcome.error}")
@@ -1224,48 +1184,43 @@ class CliSession:
             not_checked_items=not_checked_items,
             duration_s=duration,
             note=note,
-            anonymize=anon,
-            snap=snap,
         )
         self.out(rendered)
         if save_path:
             out_path = self._write_cli_text_or_json(save_path, rendered, {
-                "schema": "netgit.endpoint/1", "anonymized": anon,
+                "schema": "netgit.endpoint/1",
                 "device": device, "severity_counts": sev_counts,
                 "good": good, "bad": bad, "not_checked": len(not_checked_items),
                 "findings": serialized, "not_checked_items": not_checked_items,
-            }, anon=anon)
+            })
             self.err(f"Saved endpoint posture output: {out_path}")
         return 0
 
     # ------------------------------------------------------------------
     # Report Export, Compare & Verification
     # ------------------------------------------------------------------
-    def _write_cli_text_or_json(self, save_path: str, text_output: str, json_obj: dict[str, Any], *, anon: bool) -> Path:
+    def _write_cli_text_or_json(self, save_path: str, text_output: str, json_obj: dict[str, Any]) -> Path:
         import json
         from .export import _write
 
         path = Path(save_path)
         if path.suffix.lower() == ".json":
-            if anon:
-                json_obj = ReportAnonymizer(collect_secrets(self._report) if self._report else {}).apply(json_obj)
             content = json.dumps(json_obj, indent=2, ensure_ascii=False)
         else:
             content = strip_ansi(text_output) + "\n"
-        _write(path, content.encode("utf-8"), anon)
+        _write(path, content.encode("utf-8"), False)
         return path
 
-    def save_scan_report(self, path: str, report, analysis, *, anonymize: bool | None = None) -> Path:
+    def save_scan_report(self, path: str, report, analysis) -> Path:
         from .export import _write
 
-        anon = self.anonymize if anonymize is None else bool(anonymize)
         dest = Path(path)
         suffix = dest.suffix.lower()
         if suffix in (".json", ".html", ".htm", ".pdf"):
-            return save_report(dest, report, analysis, anonymize=anon, include_remediation=False)
+            return save_report(dest, report, analysis, anonymize=False, include_remediation=False)
         # .txt (or default): write structured tabular read-only CLI report (ANSI-free, zero fixing commands)
-        rendered = strip_ansi(self.format_scan_report(report, analysis, anonymize=anon)) + "\n"
-        _write(dest, rendered.encode("utf-8"), anon)
+        rendered = strip_ansi(self.format_scan_report(report, analysis)) + "\n"
+        _write(dest, rendered.encode("utf-8"), False)
         return dest
 
     def cmd_report(
@@ -1275,18 +1230,16 @@ class CliSession:
         save_path: str = "",
         preset: str = "",
         modules: Sequence[str] | None = None,
-        anonymize: bool | None = None,
     ) -> int:
-        anon = self.anonymize if anonymize is None else bool(anonymize)
         if self._report is None or preset or modules:
             self.run_scan(preset=preset or ("it" if not modules else ""), modules=modules)
-        rendered = self.format_scan_report(self._report, self._analysis, anonymize=anon)
+        rendered = self.format_scan_report(self._report, self._analysis)
         self.out(rendered)
         target = save_path
         if target:
             try:
-                out_path = self.save_scan_report(target, self._report, self._analysis, anonymize=anon)
-                self.err(f"Saved report ({'anonymized' if anon else 'raw'}): {out_path}")
+                out_path = self.save_scan_report(target, self._report, self._analysis)
+                self.err(f"Saved report: {out_path}")
             except ImportError as exc:
                 self.err(f"Could not write {Path(target).suffix} report (optional dependency missing: {exc}).")
                 return 1
@@ -1330,8 +1283,6 @@ class CliSession:
             ("Target (Right)", f"{Path(right_path).name} — {rsys.get('hostname', 'Unknown')} ({rsys.get('local_ip', '-')})"),
             ("Differences", f"{len(diffs)} total ({sum(1 for d in diffs if d.important)} high-priority)"),
         ]
-        if left.get("anonymized") or right.get("anonymized"):
-            pairs.append(("Anonymization Note", "One or both reports are anonymized; masked placeholders do not match across hosts."))
         blocks = [render_kv_panel("REPORT COMPARISON", pairs, width=w, unicode=u, theme=t)]
         diff_rows = [
             (priority_badge("HIGH" if d.important else "INFO"), d.title, d.item, d.left, d.right)
@@ -1360,22 +1311,19 @@ class CliSession:
     # ------------------------------------------------------------------
     # Extended Inspection Tools (Peers, Nmap, Wireshark, Release Check)
     # ------------------------------------------------------------------
-    def cmd_peers(self, *, anonymize: bool | None = None) -> int:
-        anon = self.anonymize if anonymize is None else bool(anonymize)
+    def cmd_peers(self) -> int:
         try:
             peers = collect_peers(self.runner)
         except Exception as exc:
             self.err(f"Could not inspect active external peers: {exc}")
             return 1
-        snap = self._collect_snapshot()
         rows = []
         levels = []
         for p in peers:
-            ip = self._anonymize_text(p.ip, snap) if anon else p.ip
             ports = ", ".join(str(x) for x in sorted(p.ports)[:8]) or "-"
             procs = ", ".join(sorted(p.processes)[:4]) or "-"
             lvl = "HIGH" if p.count >= 5 else "INFO"
-            rows.append((priority_badge(lvl), ip, str(p.count), ports, procs))
+            rows.append((priority_badge(lvl), p.ip, str(p.count), ports, procs))
             levels.append(lvl)
         self.out(render_section("ACTIVE EXTERNAL PEERS (READ-ONLY)", width=self.width, unicode=self.unicode, theme=self.theme))
         self.out(render_table(
@@ -1403,12 +1351,10 @@ class CliSession:
         authorize: bool = False,
         confirm: bool = False,
         csv_path: str = "",
-        anonymize: bool | None = None,
     ) -> int:
         from engine import nmap_tool as nmap
         from engine.builtin_scanner import default_target
 
-        anon = self.anonymize if anonymize is None else bool(anonymize)
         nmap_path = nmap.find_nmap()
         w, u, t = self.width, self.unicode, self.theme
         if not target:
@@ -1443,12 +1389,11 @@ class CliSession:
             self.err(outcome.error)
             return 1
 
-        snap = self._collect_snapshot()
         rows = []
         levels = []
         for host in outcome.hosts:
-            h_addr = self._anonymize_text(host.address, snap) if anon else host.address
-            h_name = self._anonymize_text(host.hostname, snap) if anon and host.hostname else host.hostname
+            h_addr = host.address
+            h_name = host.hostname
             if not host.ports:
                 lvl = "CRITICAL" if host.vulnerable else "INFO"
                 rows.append((priority_badge(lvl), h_addr, h_name or "-", "-", host.state, "-", "VULN" if host.vulnerable else "OK"))
@@ -1476,7 +1421,7 @@ class CliSession:
             empty_message="No live hosts discovered.",
         ))
         if csv_path:
-            Path(csv_path).write_text(nmap.to_csv(outcome.hosts, anonymize=anon), encoding="utf-8")
+            Path(csv_path).write_text(nmap.to_csv(outcome.hosts, anonymize=False), encoding="utf-8")
             self.err(f"Saved Nmap CSV: {csv_path}")
         return 0
 
@@ -1489,11 +1434,9 @@ class CliSession:
         filter_key: str = "all",
         duration: int = 10,
         authorize: bool = False,
-        anonymize: bool | None = None,
     ) -> int:
         from engine import wireshark_tool as ws
 
-        anon = self.anonymize if anonymize is None else bool(anonymize)
         tools = ws.find_tools()
         w, u, t = self.width, self.unicode, self.theme
 
@@ -1539,13 +1482,11 @@ class CliSession:
 
         packets = ws.decode(tools, target_pcap)
         insights = ws.analyze_packets(packets, filter_key if filter_key in ws.FILTERS else "all")
-        snap = self._collect_snapshot()
         rows = []
         levels = []
         for r in insights:
             lvl = "CRITICAL" if r.status is Status.FAIL else ("HIGH" if r.status is Status.WARN else r.status.value)
-            summary = self._anonymize_text(r.summary, snap) if anon else r.summary
-            rows.append((priority_badge(lvl), r.status.value, r.title, _sanitize_readonly_text(summary)))
+            rows.append((priority_badge(lvl), r.status.value, r.title, _sanitize_readonly_text(r.summary)))
             levels.append(lvl)
         self.out(render_section(f"PACKET ANALYSIS — {ws.headline(insights)}", width=w, unicode=u, theme=t))
         self.out(render_table(
@@ -1596,7 +1537,6 @@ class CliSession:
             ("8", "Verify File Checksum (SHA-256)", "Check file against release checksums"),
             ("9", "Extended Inspection Tools", "Nmap, TShark/PCAP, Peers, Updates"),
         ]
-        anon_tag = "ON" if self.anonymize else "OFF"
         lettered = [
             ("A", "Quick Scan: IT Support (Default)"),
             ("B", "Quick Scan: Network Engineer"),
@@ -1604,12 +1544,11 @@ class CliSession:
             ("D", "Quick Scan: Security Audit"),
             ("E", "Quick Scan: Select All Modules"),
             ("R", "View Latest Scan Report Tables"),
-            ("T", f"Toggle Anonymization [{anon_tag}]"),
             ("H", "CLI Help & Subcommand Reference"),
             ("Q", "Quit NetGit CLI"),
         ]
         self.out("")
-        self.out(render_menu("MAIN MENU — Choose [1-9] or [A-E, R, T, H, Q]", numbered, lettered,
+        self.out(render_menu("MAIN MENU — Choose [1-9] or [A-E, R, H, Q]", numbered, lettered,
                              width=min(78, self.width), unicode=self.unicode, theme=self.theme))
 
     def _ask_yes_no(self, message: str, default: bool = False) -> bool:
@@ -1780,17 +1719,12 @@ class CliSession:
             ("3", "Inspect Saved Endpoint HTML Report", "Parse & highlight findings from EndpointReport HTML"),
         ]
         lettered = [
-            ("A", f"Toggle Anonymization [{'ON' if self.anonymize else 'OFF'}]"),
             ("B", "Back to Main Menu"),
         ]
         self.out(render_menu("ENDPOINT SECURITY POSTURE", numbered, lettered,
                              width=min(78, self.width), unicode=self.unicode, theme=self.theme))
-        choice = self.prompt("Select option [1-3, A, B]: ").strip().upper()
+        choice = self.prompt("Select option [1-3, B]: ").strip().upper()
         if choice in ("B", "M", "0", "Q", ""):
-            return
-        if choice == "A":
-            self.anonymize = not self.anonymize
-            self.out(f"Anonymization set to: {'ON' if self.anonymize else 'OFF'}")
             return
         if choice == "1":
             lbl = self.prompt("Optional endpoint label (Enter to skip): ").strip()
@@ -1813,17 +1747,12 @@ class CliSession:
             ("5", "Export PDF Report (.pdf)", "Save formatted PDF report"),
         ]
         lettered = [
-            ("A", f"Toggle Anonymization [{'ON' if self.anonymize else 'OFF'}]"),
             ("B", "Back to Main Menu"),
         ]
         self.out(render_menu("REPORT GENERATION & EXPORT", numbered, lettered,
                              width=min(78, self.width), unicode=self.unicode, theme=self.theme))
-        choice = self.prompt("Select option [1-5, A, B]: ").strip().upper()
+        choice = self.prompt("Select option [1-5, B]: ").strip().upper()
         if choice in ("B", "M", "0", "Q", ""):
-            return
-        if choice == "A":
-            self.anonymize = not self.anonymize
-            self.out(f"Anonymization set to: {'ON' if self.anonymize else 'OFF'}")
             return
         fmt_map = {"2": "txt", "3": "json", "4": "html", "5": "pdf"}
         if choice == "1":
@@ -1889,16 +1818,16 @@ class CliSession:
 
     def show_cli_help(self) -> None:
         pairs = [
-            ("Interactive Mode", "netgit-cli / python cli.py  (menus with 1-9 & A-Q)"),
-            ("Direct Scan", "python cli.py scan [--preset it|network|topology|security|all] [--modules ...] [--layers ...] [--save FILE]"),
-            ("Modules / Layers", "python cli.py modules"),
-            ("Topology & Device", "python cli.py topology [--refresh] [--no-anonymize] [--save FILE]"),
-            ("Watch Telemetry", "python cli.py watch [--targets IP,...] [--samples 5] [--interval 0.5] [--save FILE]"),
-            ("Endpoint Security", "python cli.py endpoint [--suite | --posture | --report-html FILE] [--save FILE]"),
-            ("Report Export", "python cli.py report [--format txt|json|html|pdf] [--save FILE] [--no-anonymize]"),
-            ("Compare Reports", "python cli.py compare BASELINE.json TARGET.json"),
-            ("Verify Checksum", "python cli.py verify FILE [--sha256 HEX]"),
-            ("Extended Tools", "python cli.py peers | nmap | wireshark | update"),
+            ("Interactive Mode", "netgit / python3 cli.py  (menus with 1-9 & A-Q)"),
+            ("Direct Scan", "netgit scan [--preset it|network|topology|security|all] [--modules ...] [--layers ...] [--save FILE]"),
+            ("Modules / Layers", "netgit modules"),
+            ("Topology & Device", "netgit topology [--refresh] [--save FILE]"),
+            ("Watch Telemetry", "netgit watch [--targets IP,...] [--samples 5] [--interval 0.5] [--save FILE]"),
+            ("Endpoint Security", "netgit endpoint [--suite | --posture | --report-html FILE] [--save FILE]"),
+            ("Report Export", "netgit report [--format txt|json|html|pdf] [--save FILE]"),
+            ("Compare Reports", "netgit compare BASELINE.json TARGET.json"),
+            ("Verify Checksum", "netgit verify FILE [--sha256 HEX]"),
+            ("Extended Tools", "netgit peers | nmap | wireshark | update"),
             ("Strict Read-Only", "Inspection and reporting only — zero fix commands or repair steps emitted."),
         ]
         self.out(render_kv_panel("NETGIT CLI COMMAND & OPTION REFERENCE", pairs, width=self.width, unicode=self.unicode, theme=self.theme))
@@ -1936,13 +1865,10 @@ class CliSession:
                 self.err("No scan results in this session yet. Select [1] or [A-E] to run a scan.")
             else:
                 self.out(self.format_scan_report(self._report, self._analysis))
-        elif choice == "T":
-            self.anonymize = not self.anonymize
-            self.out(f"Report anonymization is now {'ON (default)' if self.anonymize else 'OFF (raw)'}.")
         elif choice == "H":
             self.show_cli_help()
         else:
-            self.err(f"Unknown option {raw_choice!r}. Enter 1-9, A-E, R, T, H, or Q.")
+            self.err(f"Unknown option {raw_choice!r}. Enter 1-9, A-E, R, H, or Q.")
         return True
 
     def run_interactive(self) -> int:
@@ -1950,7 +1876,7 @@ class CliSession:
         while True:
             self.show_main_menu()
             try:
-                choice = self.prompt("Select option [1-9, A-E, R, T, H, Q]: ")
+                choice = self.prompt("Select option [1-9, A-E, R, H, Q]: ")
             except (EOFError, KeyboardInterrupt):
                 self.out("")
                 break
@@ -1970,8 +1896,6 @@ def _build_parser() -> argparse.ArgumentParser:
         prog="cli.py",
         description="NetGit Linux-ready read-only network diagnostics, topology, telemetry & posture CLI",
     )
-    parser.add_argument("--no-anonymize", action="store_true", help="keep real hostnames, IPs and MACs in reports")
-    parser.add_argument("--anonymize", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--no-color", action="store_true", help="disable ANSI terminal colors")
     parser.add_argument("--color", action="store_true", help="force ANSI terminal colors")
     parser.add_argument("--no-banner", action="store_true", help="suppress startup banner on subcommands")
@@ -2005,21 +1929,18 @@ def _build_parser() -> argparse.ArgumentParser:
     p_scan.add_argument("--site", default=argparse.SUPPRESS)
     p_scan.add_argument("--authorize-sweep", action="store_true", default=argparse.SUPPRESS)
     p_scan.add_argument("--save", default=argparse.SUPPRESS)
-    p_scan.add_argument("--no-anonymize", action="store_true", default=argparse.SUPPRESS)
 
     sub.add_parser("modules", help="list available NetGit modules, layers, and presets")
 
     p_topo = sub.add_parser("topology", help="show host/device classification, routes, and ARP neighbor map")
     p_topo.add_argument("--refresh", action="store_true")
     p_topo.add_argument("--save", default=argparse.SUPPRESS)
-    p_topo.add_argument("--no-anonymize", action="store_true", default=argparse.SUPPRESS)
 
     p_watch = sub.add_parser("watch", help="sample latency, jitter, packet loss, and interface throughput")
     p_watch.add_argument("--targets", default="", help="comma/space-separated targets (max 6)")
     p_watch.add_argument("--samples", type=int, default=5)
     p_watch.add_argument("--interval", type=float, default=0.5)
     p_watch.add_argument("--save", default=argparse.SUPPRESS)
-    p_watch.add_argument("--no-anonymize", action="store_true", default=argparse.SUPPRESS)
 
     p_ep = sub.add_parser("endpoint", help="run or inspect Endpoint Security posture checks")
     p_ep.add_argument("--suite", action="store_true", help="require full EndpointCheck suite")
@@ -2027,14 +1948,12 @@ def _build_parser() -> argparse.ArgumentParser:
     p_ep.add_argument("--report-html", default="", help="inspect an existing EndpointReport HTML file")
     p_ep.add_argument("--label", default="", help="optional system label")
     p_ep.add_argument("--save", default=argparse.SUPPRESS)
-    p_ep.add_argument("--no-anonymize", action="store_true", default=argparse.SUPPRESS)
 
     p_rep = sub.add_parser("report", help="generate structured read-only scan report")
     p_rep.add_argument("--format", choices=("txt", "json", "html", "pdf"), default="txt")
     p_rep.add_argument("--save", default=argparse.SUPPRESS)
     p_rep.add_argument("--preset", default=argparse.SUPPRESS)
     p_rep.add_argument("--modules", default=argparse.SUPPRESS)
-    p_rep.add_argument("--no-anonymize", action="store_true", default=argparse.SUPPRESS)
 
     p_cmp = sub.add_parser("compare", help="compare two NetGit JSON reports")
     p_cmp.add_argument("left", help="baseline JSON report")
@@ -2044,8 +1963,7 @@ def _build_parser() -> argparse.ArgumentParser:
     p_ver.add_argument("file", help="path to file to verify")
     p_ver.add_argument("--sha256", default="", help="expected SHA-256 hex digest")
 
-    p_peers = sub.add_parser("peers", help="inspect active external TCP/neighbor peers")
-    p_peers.add_argument("--no-anonymize", action="store_true", default=argparse.SUPPRESS)
+    sub.add_parser("peers", help="inspect active external TCP/neighbor peers")
 
     p_nmap = sub.add_parser("nmap", help="detect Nmap or run authorized read-only Nmap scan")
     p_nmap.add_argument("--target", default="")
@@ -2053,7 +1971,6 @@ def _build_parser() -> argparse.ArgumentParser:
     p_nmap.add_argument("--authorize", action="store_true")
     p_nmap.add_argument("--confirm", action="store_true")
     p_nmap.add_argument("--csv", default="")
-    p_nmap.add_argument("--no-anonymize", action="store_true", default=argparse.SUPPRESS)
 
     p_ws = sub.add_parser("wireshark", help="detect tshark/dumpcap, decode .pcap, or run authorized capture")
     p_ws.add_argument("--interfaces", action="store_true")
@@ -2062,7 +1979,6 @@ def _build_parser() -> argparse.ArgumentParser:
     p_ws.add_argument("--filter", default="all", choices=("all", "dns", "dhcp", "arp", "tcp"))
     p_ws.add_argument("--duration", type=int, default=10)
     p_ws.add_argument("--authorize", action="store_true")
-    p_ws.add_argument("--no-anonymize", action="store_true", default=argparse.SUPPRESS)
 
     sub.add_parser("update", help="check GitHub for a newer NetGit release")
     sub.add_parser("menu", help="launch the interactive numbered/lettered CLI menu")
@@ -2092,7 +2008,6 @@ def main(
     parser = _build_parser()
     args = parser.parse_args(sys.argv[1:] if argv is None else list(argv))
     color = False if args.no_color else (True if args.color else None)
-    anonymize = not getattr(args, "no_anonymize", False)
 
     session = CliSession(
         runner=runner,
@@ -2102,7 +2017,6 @@ def main(
         stdin=stdin,
         stdout=out_stream,
         stderr=err_stream,
-        anonymize=anonymize,
         color=color,
         width=args.width,
         input_fn=input_fn,
@@ -2157,40 +2071,39 @@ def main(
             return 0
 
         if args.command == "topology":
-            return session.cmd_topology(anonymize=anonymize, refresh=args.refresh, save_path=args.save)
+            return session.cmd_topology(refresh=args.refresh, save_path=args.save)
 
         if args.command == "watch":
             t_list = [x for x in re.split(r"[\s,]+", args.targets) if x] if args.targets else None
             return session.cmd_watch(targets=t_list, samples=args.samples, interval=args.interval,
-                                     anonymize=anonymize, save_path=args.save)
+                                     save_path=args.save)
 
         if args.command == "endpoint":
             return session.cmd_endpoint(
                 suite=args.suite, posture_only=args.posture, report_html=args.report_html,
-                label=args.label, anonymize=anonymize, save_path=args.save,
+                label=args.label, save_path=args.save,
             )
 
         if args.command == "report":
             mods = _parse_modules_arg(args.modules) if args.modules else None
-            return session.cmd_report(fmt=args.format, save_path=args.save, preset=args.preset,
-                                      modules=mods, anonymize=anonymize)
+            return session.cmd_report(fmt=args.format, save_path=args.save, preset=args.preset, modules=mods)
 
         if args.command == "compare":
             return session.cmd_compare(args.left, args.right)
 
         if args.command == "peers":
-            return session.cmd_peers(anonymize=anonymize)
+            return session.cmd_peers()
 
         if args.command == "nmap":
             return session.cmd_nmap(
                 target=args.target, profile=args.profile, authorize=args.authorize,
-                confirm=args.confirm, csv_path=args.csv, anonymize=anonymize,
+                confirm=args.confirm, csv_path=args.csv,
             )
 
         if args.command == "wireshark":
             return session.cmd_wireshark(
                 list_ifaces=args.interfaces, pcap_path=args.pcap, device=args.device,
-                filter_key=args.filter, duration=args.duration, authorize=args.authorize, anonymize=anonymize,
+                filter_key=args.filter, duration=args.duration, authorize=args.authorize,
             )
 
         if args.command == "update":
@@ -2224,10 +2137,10 @@ def main(
                 authorize_sweep=args.authorize_sweep,
             )
 
-        session.out(session.format_scan_report(report, analysis, anonymize=anonymize))
+        session.out(session.format_scan_report(report, analysis))
         if args.save:
             try:
-                saved = session.save_scan_report(args.save, report, analysis, anonymize=anonymize)
+                saved = session.save_scan_report(args.save, report, analysis)
                 session.err(f"Saved: {saved}")
             except ImportError as exc:
                 session.err(f"Could not write {Path(args.save).suffix} report (optional dependency missing: {exc}).")

@@ -4,7 +4,7 @@
 
 <div align="center">
   <a href="https://github.com/siyaskc/NetGit-CLI"><img src="https://img.shields.io/badge/Repo-siyaskc%2FNetGit--CLI-0F172A?style=for-the-badge&labelColor=0F172A&logo=github&logoColor=22D3EE" alt="Repository siyaskc/NetGit-CLI"/></a>
-  <a href="https://github.com/siyaskc/NetGit/releases"><img src="https://img.shields.io/badge/Release-v5.2.5-0F172A?style=for-the-badge&labelColor=0F172A&logo=github&logoColor=22D3EE" alt="Release v5.2.5"/></a>
+  <a href="https://github.com/siyaskc/NetGit/releases"><img src="https://img.shields.io/badge/Release-v5.2.6-0F172A?style=for-the-badge&labelColor=0F172A&logo=github&logoColor=22D3EE" alt="Release v5.2.6"/></a>
   <a href="https://net-git.pages.dev"><img src="https://img.shields.io/badge/Website-net--git.pages.dev-0F172A?style=for-the-badge&labelColor=0F172A&logo=cloudflarepages&logoColor=22D3EE" alt="Website"/></a>
   <img src="https://img.shields.io/badge/Mode-Linux_CLI_%C2%B7_Read--Only-0F172A?style=for-the-badge&labelColor=0F172A&logo=linux&logoColor=22D3EE" alt="Linux CLI Read-Only"/>
   <img src="https://img.shields.io/badge/Python-3.11%2B-0F172A?style=for-the-badge&labelColor=0F172A&logo=python&logoColor=22D3EE" alt="Python 3.11+"/>
@@ -18,7 +18,7 @@
 
 **Strictly Read-Only Linux Command-Line Network Diagnostics, Topology, Watch Telemetry &amp; Endpoint Posture Tool**
 
-Repository: [`siyaskc/NetGit-CLI`](https://github.com/siyaskc/NetGit-CLI) • [Overview](#overview) • [Quick Install](#linux-command-line-installation) • [Startup Banner](#startup-banner-01-digits--block-lettering) • [Interactive Menu & Subcommands](#interactive-19--aq-menu--subcommands) • [Highlighted Tables](#highlighted-tabular-output) • [Privacy & Scope](#privacy-anonymization--strict-read-only-scope) • [Tests & Desktop Info](#tests-build--desktop-details)
+Repository: [`siyaskc/NetGit-CLI`](https://github.com/siyaskc/NetGit-CLI) • [Overview](#overview) • [Quick Install](#linux-command-line-installation) • [Startup Banner](#startup-banner-01-digits--block-lettering) • [Interactive Menu & Subcommands](#interactive-19--aq-menu--subcommands) • [Highlighted Tables](#highlighted-tabular-output) • [Output & Scope](#direct-inspection-output--strictly-read-only-scope) • [Tests & Desktop Info](#tests-build--desktop-details)
 
 </div>
 
@@ -26,17 +26,17 @@ Repository: [`siyaskc/NetGit-CLI`](https://github.com/siyaskc/NetGit-CLI) • [O
 
 ## Overview
 
-**NetGit** (`v5.2.5`, hosted in [`siyaskc/NetGit-CLI`](https://github.com/siyaskc/NetGit-CLI)) is a terminal-first, strictly **read-only** network diagnostic and security posture tool built for **Linux** terminals (Kali Linux, Ubuntu, Debian, and headless/SSH sessions) as well as Windows. Implemented across [`core/cli_app.py`](core/cli_app.py), [`core/cli_ui.py`](core/cli_ui.py), and [`cli.py`](cli.py), NetGit runs network diagnostics, topology/device inspection, live latency/jitter/throughput sampling, endpoint security checks, report exports, report diffs, and `SHA-256` file verification directly in the terminal—without requiring a desktop GUI or browser.
+**NetGit** (`v5.2.6`, hosted in [`siyaskc/NetGit-CLI`](https://github.com/siyaskc/NetGit-CLI)) is a terminal-first, strictly **read-only** network diagnostic and security posture tool built for **Linux** terminals (Kali Linux, Ubuntu, Debian, and headless/SSH sessions) as well as Windows. Implemented across [`core/cli_app.py`](core/cli_app.py), [`core/cli_ui.py`](core/cli_ui.py), and [`cli.py`](cli.py), NetGit runs network diagnostics, topology/device inspection, live latency/jitter/throughput sampling, endpoint security checks, report exports, report diffs, and `SHA-256` file verification directly in the terminal—without requiring a desktop GUI or browser.
 
 | Capability | What It Provides | Mode & Safety |
 | :--- | :--- | :--- |
-| **Startup Banner** | `0`/`1` binary digits + `NETGIT` block lettering with version, platform, privilege, privacy mode, host, OS & IP | Auto Unicode/ASCII fallback; `NO_COLOR`, `--no-color`, `--color` & `--width` |
+| **Startup Banner** | `0`/`1` binary digits + `NETGIT` block lettering with version, platform, privilege, real host, OS & active IP + 2-line tagline | Auto Unicode/ASCII fallback; `NO_COLOR`, `--no-color`, `--color` & `--width` |
 | **Interactive Menu** | `[1]`–`[9]` capabilities and `[A]`–`[Q]` quick presets/actions (`[1..11]` / `[A..E]` modules & layers) | Supports both interactive menus and direct CLI subcommands |
 | **Diagnostics & Scan** | Full, preset (`it`, `network`, `topology`, `security`, `all`), module, and L1–L7 layer scans + root-cause verdict | Read-only probes; LAN/port sweep requires explicit authorization |
-| **Topology & Device Info** | `classify_device` host role, network path diagram, ARP/neighbor table, routes & 5-hop trace | Anonymizable (`--no-anonymize` opt-out); flags duplicate MACs |
+| **Topology & Device Info** | `classify_device` host role, network path diagram, ARP/neighbor table, routes & 5-hop trace | Real host/IP/MAC output; flags duplicate MACs |
 | **Watch Telemetry** | Live/sampled latency (`min`/`avg`/`max` ms), jitter, packet loss %, drop count & passive RX/TX `Mbps` | Read-only `WatchMonitor` sampling (`/proc/net/dev` on Linux) |
 | **Endpoint Security** | Runs `EndpointJob` suite (66 Linux / 65 Windows checks), parses saved `EndpointReport_*.html`, or runs local posture checks | Strictly read-only inspection & proof excerpts; no fix commands |
-| **Reports & Verification** | `.txt`, `.json`, `.html`, `.pdf` exports, JSON report comparison (`compare`) & `SHA-256` verification (`verify`) | **Anonymized by default**; **zero fixing/remediation commands** |
+| **Reports & Verification** | `.txt`, `.json`, `.html`, `.pdf` exports, JSON report comparison (`compare`) & `SHA-256` verification (`verify`) | Direct real-host output (`0600` POSIX permissions); **zero fixing commands** |
 
 ---
 
@@ -110,7 +110,7 @@ chmod +x ./netgit-linux-x86_64
 <details>
 <summary><strong>Windows &amp; Desktop WebView UI Launch Notes</strong></summary>
 
-On Windows 10/11 (64-bit), download `NetGit-Setup-v5.2.5.exe` or `netgit.exe` from Releases, verify its `SHA-256` checksum, and run:
+On Windows 10/11 (64-bit), download `NetGit-Setup-v5.2.6.exe` or `netgit.exe` from Releases, verify its `SHA-256` checksum, and run:
 
 ```powershell
 Get-FileHash .\netgit.exe -Algorithm SHA256
@@ -132,11 +132,11 @@ python3 app.py --self-test
 
 ## Startup Banner (`0`/`1` Digits & Block Lettering)
 
-At startup (unless `--no-banner` is passed on a subcommand), [`render_banner`](core/cli_ui.py) renders a framed `76–80` column header sized for standard Linux terminals, pairing the ASCII binary encoding of `"NetGit"` (`01001110 01100101 01110100 01000111 01101001 01110100`) and `01`/`10` margins with `NETGIT` block letters:
+At startup (unless `--no-banner` is passed on a subcommand), [`render_banner`](core/cli_ui.py) renders a framed `76–80` column header sized for standard Linux terminals, pairing the ASCII binary encoding of `"NetGit"` (`01001110 01100101 01110100 01000111 01101001 01110100`) and `01`/`10` margins with `NETGIT` block letters, real host/OS/interface/IP status lines, and a muted-cyan 2-line startup tagline right above `MAIN MENU`:
 
 ```text
 ┌────────────────────────────────────────────────────────────────────────────┐
-│      01001110 01100101 01110100 01000111 01101001 01110100  [v5.2.5]       │
+│      01001110 01100101 01110100 01000111 01101001 01110100  [v5.2.6]       │
 │          01  ███╗   ██╗███████╗████████╗ ██████╗ ██╗████████╗  10          │
 │          10  ████╗  ██║██╔════╝╚══██╔══╝██╔════╝ ██║╚══██╔══╝  01          │
 │          01  ██╔██╗ ██║█████╗     ██║   ██║  ███╗██║   ██║     10          │
@@ -145,10 +145,12 @@ At startup (unless `--no-banner` is passed on a subcommand), [`render_banner`](c
 │          10  ╚═╝  ╚═══╝╚══════╝   ╚═╝    ╚═════╝ ╚═╝   ╚═╝     01          │
 │      0101  Read-Only Network Diagnostics & Security Posture CLI  1010      │
 ├────────────────────────────────────────────────────────────────────────────┤
-│ Ver: v5.2.5 | Platform: Linux | Priv: NOT ROOT | Mode: ANONYMIZED          │
-│ Host: <HOST-1>  |  OS: Kali GNU/Linux Rolling                              │
-│ Interface: eth0  |  Local IP: <IP-REDACTED>                                │
+│ Ver: v5.2.6  |  Platform: Linux  |  Priv: NOT ROOT                         │
+│ Host: kali-lab  |  OS: Kali GNU/Linux Rolling                              │
+│ Interface: eth0  |  Local IP: 192.168.10.57                                │
 └────────────────────────────────────────────────────────────────────────────┘
+no sudo, no drama, just raw L1–L7 packet tea ☕📡
+staying lowkey in anonymized mode—peeking at your network posture without touching a single config 🥷🔒
 ```
 
 <details>
@@ -179,7 +181,6 @@ Running `netgit` (or `python3 cli.py`, `netgit menu`, `netgit -i`) opens the int
 | **`9`** | Capability | **Extended Inspection Tools** — Nmap (`1`), Wireshark/TShark (`2`), Active External Peers (`3`), Release Check (`4`) |
 | **`A`–`E`** | Quick Scan | Run `IT Support` (`A`), `Network Engineer` (`B`), `Topology & Path` (`C`), `Security Audit` (`D`), or `Select All` (`E`) |
 | **`R`** | Action | Re-display the latest scan report tables from the current session |
-| **`T`** | Action | Toggle default anonymization (`ON` / `OFF`) across views and exports |
 | **`H`** | Action | Display the built-in CLI subcommand & option reference table |
 | **`Q` / `0`** | Action | Exit NetGit CLI cleanly |
 
@@ -205,7 +206,7 @@ netgit endpoint --report-html ./EndpointReport_host.html
 # Report generation, comparison & verification
 netgit report --preset network --save netgit-report.json
 netgit report --save netgit-report.html
-netgit --save raw-report.json --no-anonymize
+netgit --save netgit-report.json
 netgit compare baseline.json current.json
 netgit verify ./netgit-linux-x86_64
 netgit verify ./netgit-linux-x86_64 --sha256 <64-hex-digest>
@@ -264,11 +265,10 @@ Every CLI view formats findings into wrapped, terminal-width-aware tables so urg
 
 ---
 
-## Privacy, Anonymization & Strictly Read-Only Scope
+## Direct Inspection Output & Strictly Read-Only Scope
 
-### Anonymized by Default (`--no-anonymize` Opt-Out)
-- All CLI reports, topology outputs, endpoint summaries, peer listings, and exports (`.txt`, `.json`, `.html`, `.pdf`) mask sensitive values by default using `ReportAnonymizer` and `collect_secrets` (private/public IPs except well-known public DNS such as `1.1.1.1`/`8.8.8.8`, MAC addresses, hostnames, usernames, domains, SSIDs, proxy/server names, tokens, emails, and user home paths).
-- Passing `--no-anonymize` (or toggling `[T]` in interactive mode) outputs raw local values. On Linux/POSIX systems, un-anonymized exported files are written with strict `0600` (owner-only) permissions.
+### Real Host, IP & Topology Visibility
+- **NetGit** (`v5.2.6`) outputs real hostnames, active adapters, local IP addresses, MAC addresses, routes, peers, and findings directly in terminal views, comparisons, and exports (saved report files use `0600` owner-only permissions on Linux/POSIX).
 
 ### Strictly Read-Only — Zero Fixing or Remediation Commands
 - **NetGit never modifies system configuration and never prints fixing commands, remediation commands, or step-by-step repair instructions.**
@@ -290,7 +290,7 @@ python3 -m pytest -v
 - **Entry points & installer:** [`i.sh`](i.sh) (one-line Linux installer creating `netgit`), [`cli.py`](cli.py) (CLI entry point), [`app.py`](app.py) (desktop UI + `--cli`, `--browser`, `--self-test`), [`build.py`](build.py) (PyInstaller packaging & `SHA256SUMS.txt` generation).
 - **CLI modules:** [`core/cli_app.py`](core/cli_app.py) (session, subcommands, interactive menus, posture checks), [`core/cli_ui.py`](core/cli_ui.py) (binary banner, ANSI theme, wrapped/highlighted tables).
 - **Diagnostics & Engines:** [`core/`](core/) (checks, topology, watch, endpoint runner, export, anonymization, comparison, SHA-256 updater, encrypted connectors) and [`engine/`](engine/) (root-cause analyzer, LAN/port sweep, TLS/DPI audit, HTTP/DNS integrity, Nmap & TShark wrappers).
-- **Tests:** [`tests/test_cli.py`](tests/test_cli.py) covers the `0`/`1` binary banner, ASCII fallback, `[1..9]`/`[A..Q]` menu selection, scan presets/modules/layers, topology, watch throughput, endpoint posture/HTML/suite, anonymized reports, report comparison, `SHA-256` verification, tabular `CRITICAL`/`HIGH` highlighting, and the strict absence of fixing commands.
+- **Tests:** [`tests/test_cli.py`](tests/test_cli.py) covers the `0`/`1` binary banner, 2-line startup tagline, real host/IP display, ASCII fallback, `[1..9]`/`[A..Q]` menu selection, scan presets/modules/layers, topology, watch throughput, endpoint posture/HTML/suite, direct report exports, report comparison, `SHA-256` verification, tabular `CRITICAL`/`HIGH` highlighting, and the strict absence of fixing commands.
 
 **Optional Supabase Connector Schema** (used only by desktop/API connectors when configured by the user):
 
