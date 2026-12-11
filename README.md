@@ -14,11 +14,11 @@
 
 <div align="center">
 
-# NetGit CLI (`siyaskc/NetGit-CLI`)
+# NetGit
 
-**Strictly Read-Only Linux Command-Line Diagnostics, Topology, Watch Telemetry & Endpoint Posture CLI**
+**Strictly Read-Only Linux Command-Line Network Diagnostics, Topology, Watch Telemetry &amp; Endpoint Posture Tool**
 
-[Overview](#overview) • [Linux Installation](#linux-command-line-installation) • [Startup Banner](#startup-banner-01-digits--block-lettering) • [Interactive Menu & Subcommands](#interactive-19--aq-menu--subcommands) • [Highlighted Tables](#highlighted-tabular-output) • [Privacy & Scope](#privacy-anonymization--strict-read-only-scope) • [Tests & Desktop Info](#tests-build--desktop-details)
+Repository: [`siyaskc/NetGit-CLI`](https://github.com/siyaskc/NetGit-CLI) • [Overview](#overview) • [Quick Install](#linux-command-line-installation) • [Startup Banner](#startup-banner-01-digits--block-lettering) • [Interactive Menu & Subcommands](#interactive-19--aq-menu--subcommands) • [Highlighted Tables](#highlighted-tabular-output) • [Privacy & Scope](#privacy-anonymization--strict-read-only-scope) • [Tests & Desktop Info](#tests-build--desktop-details)
 
 </div>
 
@@ -26,7 +26,7 @@
 
 ## Overview
 
-**NetGit CLI** (`v5.2.5`) is the terminal-first, strictly **read-only** CLI edition in [`siyaskc/NetGit-CLI`](https://github.com/siyaskc/NetGit-CLI) (built on **NetGit**, `siyaskc/NetGit`) designed for **Linux** terminals (Kali Linux, Ubuntu, Debian, and headless/SSH sessions) as well as Windows. Implemented across [`core/cli_app.py`](core/cli_app.py), [`core/cli_ui.py`](core/cli_ui.py), and [`cli.py`](cli.py), it runs network diagnostics, topology/device inspection, live latency/jitter/throughput sampling, endpoint security checks, report exports, report diffs, and `SHA-256` file verification directly in the terminal—without requiring a desktop GUI or browser.
+**NetGit** (`v5.2.5`, hosted in [`siyaskc/NetGit-CLI`](https://github.com/siyaskc/NetGit-CLI)) is a terminal-first, strictly **read-only** network diagnostic and security posture tool built for **Linux** terminals (Kali Linux, Ubuntu, Debian, and headless/SSH sessions) as well as Windows. Implemented across [`core/cli_app.py`](core/cli_app.py), [`core/cli_ui.py`](core/cli_ui.py), and [`cli.py`](cli.py), NetGit runs network diagnostics, topology/device inspection, live latency/jitter/throughput sampling, endpoint security checks, report exports, report diffs, and `SHA-256` file verification directly in the terminal—without requiring a desktop GUI or browser.
 
 | Capability | What It Provides | Mode & Safety |
 | :--- | :--- | :--- |
@@ -42,9 +42,27 @@
 
 ## Linux Command-Line Installation
 
-### 1. Clone & Run from Source on Linux
+### 1. One-Line Linux Install (Recommended)
 
-The CLI diagnostic, topology, telemetry, and verification engines use only the Python standard library (`Python 3.11+` recommended).
+Install **NetGit** on Kali Linux, Ubuntu, Debian, or any Linux terminal using [`i.sh`](i.sh):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/siyaskc/NetGit-CLI/main/i.sh | bash
+```
+
+Then run **NetGit** from anywhere:
+
+```bash
+netgit
+```
+
+- **What `i.sh` does:** Clones `https://github.com/siyaskc/NetGit-CLI.git` (or pulls latest `main` if already present) into `~/.local/share/netgit-cli` (override with `NETGIT_CLI_HOME`), installs optional packages if [`requirements.txt`](requirements.txt) exists (falling back gracefully to the Python standard library), and installs the executable `netgit` command in `/usr/local/bin/netgit` (or `~/.local/bin/netgit` without root) launching `python3 <install_dir>/cli.py "$@"`.
+- **Root vs. Standard User:** Running `sudo netgit` enables full OS-level read-only inspection (the 66-check `EndpointCheck_Linux.py` suite, kernel journal IP conflict logs, and restricted ICMP/packet capture tools). Without root, **NetGit** degrades cleanly to its unprivileged read-only posture summary.
+
+<details>
+<summary><strong>2. Manual Clone &amp; Run from Source on Linux</strong></summary>
+
+The CLI diagnostic, topology, telemetry, and verification engines use only the Python standard library (`Python 3.11+` recommended):
 
 ```bash
 git clone https://github.com/siyaskc/NetGit-CLI.git
@@ -53,7 +71,7 @@ python3 --version
 python3 cli.py
 ```
 
-- Launch interactive CLI via `app.py` too:
+- Launch **NetGit** CLI via `app.py` too:
   ```bash
   python3 app.py --cli
   ```
@@ -63,9 +81,11 @@ python3 cli.py
   source .venv/bin/activate
   pip install -r requirements.txt
   ```
-- Elevated root privileges (`sudo python3 cli.py`) allow full OS-level inspection (the 66-check `EndpointCheck_Linux.py` suite, kernel journal IP conflict logs, and restricted ICMP/packet capture tools). Without root, NetGit degrades cleanly and falls back to its unprivileged read-only posture summary.
 
-### 2. Standalone Linux Binary & SHA-256 Verification
+</details>
+
+<details>
+<summary><strong>3. Standalone Linux Binary &amp; SHA-256 Verification</strong></summary>
 
 Download `netgit-linux-x86_64` and `SHA256SUMS.txt` from [NetGit Releases (`siyaskc/NetGit`)](https://github.com/siyaskc/NetGit/releases/latest), verify integrity first, and launch in CLI mode:
 
@@ -77,13 +97,15 @@ Download `netgit-linux-x86_64` and `SHA256SUMS.txt` from [NetGit Releases (`siya
 sha256sum netgit-linux-x86_64
 sha256sum -c SHA256SUMS.txt --ignore-missing
 
-# Or verify using NetGit CLI directly (compares against GitHub release checksums or --sha256)
-python3 cli.py verify ./netgit-linux-x86_64
+# Or verify using NetGit directly (compares against GitHub release checksums or --sha256)
+netgit verify ./netgit-linux-x86_64
 
-# Make executable and start the Linux-ready CLI
+# Make executable and start NetGit CLI
 chmod +x ./netgit-linux-x86_64
 ./netgit-linux-x86_64 --cli
 ```
+
+</details>
 
 <details>
 <summary><strong>Windows &amp; Desktop WebView UI Launch Notes</strong></summary>
@@ -142,7 +164,7 @@ At startup (unless `--no-banner` is passed on a subcommand), [`render_banner`](c
 
 ## Interactive `[1..9]` / `[A..Q]` Menu & Subcommands
 
-Running `python3 cli.py` (or `python3 cli.py menu` / `-i`) opens the interactive menu with numbered capabilities and lettered quick actions:
+Running `netgit` (or `python3 cli.py`, `netgit menu`, `netgit -i`) opens the interactive menu with numbered capabilities and lettered quick actions:
 
 | Option | Category | Action |
 | :---: | :--- | :--- |
@@ -166,36 +188,38 @@ Running `python3 cli.py` (or `python3 cli.py menu` / `-i`) opens the interactive
 
 ```bash
 # Diagnostic scans (by preset, module keys, or L1-L7 layers)
-python3 cli.py scan --preset it
-python3 cli.py scan --preset network
-python3 cli.py scan --preset all --authorize-sweep
-python3 cli.py scan --modules physical,ip,dns,tls --tls-target example.com:443
-python3 cli.py scan --layers L3,L7 --smb-host fileserver01 --rdp-host 192.168.1.20
-python3 cli.py modules
+netgit scan --preset it
+netgit scan --preset network
+netgit scan --preset all --authorize-sweep
+netgit scan --modules physical,ip,dns,tls --tls-target example.com:443
+netgit scan --layers L3,L7 --smb-host fileserver01 --rdp-host 192.168.1.20
+netgit modules
 
 # Topology, watch telemetry & endpoint posture
-python3 cli.py topology --refresh
-python3 cli.py watch --targets 192.168.1.1,1.1.1.1,8.8.8.8 --samples 10 --interval 0.5
-python3 cli.py endpoint --posture
-python3 cli.py endpoint --suite --label "Kali-Workstation"
-python3 cli.py endpoint --report-html ./EndpointReport_host.html
+netgit topology --refresh
+netgit watch --targets 192.168.1.1,1.1.1.1,8.8.8.8 --samples 10 --interval 0.5
+netgit endpoint --posture
+netgit endpoint --suite --label "Kali-Workstation"
+netgit endpoint --report-html ./EndpointReport_host.html
 
 # Report generation, comparison & verification
-python3 cli.py report --preset network --save netgit-report.json
-python3 cli.py report --save netgit-report.html
-python3 cli.py --save raw-report.json --no-anonymize
-python3 cli.py compare baseline.json current.json
-python3 cli.py verify ./netgit-linux-x86_64
-python3 cli.py verify ./netgit-linux-x86_64 --sha256 <64-hex-digest>
+netgit report --preset network --save netgit-report.json
+netgit report --save netgit-report.html
+netgit --save raw-report.json --no-anonymize
+netgit compare baseline.json current.json
+netgit verify ./netgit-linux-x86_64
+netgit verify ./netgit-linux-x86_64 --sha256 <64-hex-digest>
 
 # Extended read-only inspection tools & direct menu execution
-python3 cli.py peers
-python3 cli.py nmap
-python3 cli.py nmap --target 192.168.1.0/24 --profile discovery --authorize
-python3 cli.py wireshark --pcap ./capture.pcap --filter dns
-python3 cli.py update
-python3 cli.py --choice 3
+netgit peers
+netgit nmap
+netgit nmap --target 192.168.1.0/24 --profile discovery --authorize
+netgit wireshark --pcap ./capture.pcap --filter dns
+netgit update
+netgit --choice 3
 ```
+
+> When running from an unlinked source checkout, substitute `python3 cli.py` for `netgit`.
 
 </details>
 
@@ -247,8 +271,8 @@ Every CLI view formats findings into wrapped, terminal-width-aware tables so urg
 - Passing `--no-anonymize` (or toggling `[T]` in interactive mode) outputs raw local values. On Linux/POSIX systems, un-anonymized exported files are written with strict `0600` (owner-only) permissions.
 
 ### Strictly Read-Only — Zero Fixing or Remediation Commands
-- **NetGit CLI never modifies system configuration and never prints fixing commands, remediation commands, or step-by-step repair instructions.**
-- [`strip_remediation`](core/export.py) and `include_remediation=False` remove `fix_command`, `recommendation`, `steps`, install commands, and remediation advice from terminal output and all CLI-saved `.txt`, `.json`, `.html`, and `.pdf` reports (including `EndpointCheck` `Fix` columns).
+- **NetGit never modifies system configuration and never prints fixing commands, remediation commands, or step-by-step repair instructions.**
+- [`strip_remediation`](core/export.py) and `include_remediation=False` strip all remediation fields, repair steps, install commands, and fix advice from terminal output and all CLI-saved `.txt`, `.json`, `.html`, and `.pdf` reports (including `EndpointCheck` `Fix` columns).
 - Active network sweeps (`sweep`, `nmap`) and packet captures (`wireshark`) are disabled by default and require explicit target authorization flags/prompts before running.
 
 ---
@@ -263,7 +287,7 @@ python3 -m pytest -v
 <details>
 <summary><strong>Repository Layout, Packaging, Connectors &amp; Licensing Details</strong></summary>
 
-- **Entry points:** [`cli.py`](cli.py) (CLI entry point), [`app.py`](app.py) (desktop UI + `--cli`, `--browser`, `--self-test`), [`build.py`](build.py) (PyInstaller packaging & `SHA256SUMS.txt` generation).
+- **Entry points & installer:** [`i.sh`](i.sh) (one-line Linux installer creating `netgit`), [`cli.py`](cli.py) (CLI entry point), [`app.py`](app.py) (desktop UI + `--cli`, `--browser`, `--self-test`), [`build.py`](build.py) (PyInstaller packaging & `SHA256SUMS.txt` generation).
 - **CLI modules:** [`core/cli_app.py`](core/cli_app.py) (session, subcommands, interactive menus, posture checks), [`core/cli_ui.py`](core/cli_ui.py) (binary banner, ANSI theme, wrapped/highlighted tables).
 - **Diagnostics & Engines:** [`core/`](core/) (checks, topology, watch, endpoint runner, export, anonymization, comparison, SHA-256 updater, encrypted connectors) and [`engine/`](engine/) (root-cause analyzer, LAN/port sweep, TLS/DPI audit, HTTP/DNS integrity, Nmap & TShark wrappers).
 - **Tests:** [`tests/test_cli.py`](tests/test_cli.py) covers the `0`/`1` binary banner, ASCII fallback, `[1..9]`/`[A..Q]` menu selection, scan presets/modules/layers, topology, watch throughput, endpoint posture/HTML/suite, anonymized reports, report comparison, `SHA-256` verification, tabular `CRITICAL`/`HIGH` highlighting, and the strict absence of fixing commands.

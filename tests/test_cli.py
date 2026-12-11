@@ -608,5 +608,35 @@ class HighlightingAndReadOnlyPolicy(unittest.TestCase):
         _assert_no_fixing_commands(self, win_out.getvalue() + win_err.getvalue(), "windows apipa scan")
 
 
+class InstallerAndDocumentation(unittest.TestCase):
+    def test_root_installer_and_readme_contract(self):
+        root = Path(__file__).resolve().parent.parent
+        installer_bytes = (root / "i.sh").read_bytes()
+        self.assertNotIn(b"\r\n", installer_bytes, "i.sh must use LF line endings for Linux bash")
+        installer = installer_bytes.decode("utf-8")
+
+        self.assertTrue(installer.startswith("#!/usr/bin/env bash\n"))
+        for token in (
+            "https://github.com/siyaskc/NetGit-CLI.git",
+            "NETGIT_CLI_HOME",
+            "$HOME/.local/share/netgit-cli",
+            "requirements.txt",
+            "/usr/local/bin",
+            "$HOME/.local/bin",
+            "netgit",
+            "cli.py",
+            r'"\$@"',
+        ):
+            self.assertIn(token, installer)
+        _assert_no_fixing_commands(self, installer, "i.sh")
+
+        readme = (root / "README.md").read_text(encoding="utf-8")
+        self.assertIn("# NetGit", readme)
+        self.assertIn("siyaskc/NetGit-CLI", readme)
+        self.assertIn("curl -fsSL https://raw.githubusercontent.com/siyaskc/NetGit-CLI/main/i.sh | bash", readme)
+        self.assertIn("\nnetgit\n", readme)
+        _assert_no_fixing_commands(self, readme, "README.md")
+
+
 if __name__ == "__main__":
     unittest.main()
