@@ -3,6 +3,7 @@
 </div>
 
 <div align="center">
+  <a href="https://github.com/siyaskc/NetGit-CLI"><img src="https://img.shields.io/badge/Repo-siyaskc%2FNetGit--CLI-0F172A?style=for-the-badge&labelColor=0F172A&logo=github&logoColor=22D3EE" alt="Repository siyaskc/NetGit-CLI"/></a>
   <a href="https://github.com/siyaskc/NetGit/releases"><img src="https://img.shields.io/badge/Release-v5.2.5-0F172A?style=for-the-badge&labelColor=0F172A&logo=github&logoColor=22D3EE" alt="Release v5.2.5"/></a>
   <a href="https://net-git.pages.dev"><img src="https://img.shields.io/badge/Website-net--git.pages.dev-0F172A?style=for-the-badge&labelColor=0F172A&logo=cloudflarepages&logoColor=22D3EE" alt="Website"/></a>
   <img src="https://img.shields.io/badge/Mode-Linux_CLI_%C2%B7_Read--Only-0F172A?style=for-the-badge&labelColor=0F172A&logo=linux&logoColor=22D3EE" alt="Linux CLI Read-Only"/>
@@ -13,7 +14,7 @@
 
 <div align="center">
 
-# NetGit CLI (`siyaskc/NetGit`)
+# NetGit CLI (`siyaskc/NetGit-CLI`)
 
 **Strictly Read-Only Linux Command-Line Diagnostics, Topology, Watch Telemetry & Endpoint Posture CLI**
 
@@ -25,7 +26,7 @@
 
 ## Overview
 
-**NetGit CLI** (`v5.2.5`) is the terminal-first, strictly **read-only** command-line experience of **NetGit** (`siyaskc/NetGit`, `NetGit-CLI`), built for **Linux** terminals (Kali Linux, Ubuntu, Debian, and headless/SSH sessions) as well as Windows. Implemented across [`core/cli_app.py`](core/cli_app.py), [`core/cli_ui.py`](core/cli_ui.py), and [`cli.py`](cli.py), it runs network diagnostics, topology/device inspection, live latency/jitter/throughput sampling, endpoint security checks, report exports, report diffs, and `SHA-256` file verification directly in the terminal—without requiring a desktop GUI or browser.
+**NetGit CLI** (`v5.2.5`) is the terminal-first, strictly **read-only** CLI edition in [`siyaskc/NetGit-CLI`](https://github.com/siyaskc/NetGit-CLI) (built on **NetGit**, `siyaskc/NetGit`) designed for **Linux** terminals (Kali Linux, Ubuntu, Debian, and headless/SSH sessions) as well as Windows. Implemented across [`core/cli_app.py`](core/cli_app.py), [`core/cli_ui.py`](core/cli_ui.py), and [`cli.py`](cli.py), it runs network diagnostics, topology/device inspection, live latency/jitter/throughput sampling, endpoint security checks, report exports, report diffs, and `SHA-256` file verification directly in the terminal—without requiring a desktop GUI or browser.
 
 | Capability | What It Provides | Mode & Safety |
 | :--- | :--- | :--- |
@@ -46,8 +47,8 @@
 The CLI diagnostic, topology, telemetry, and verification engines use only the Python standard library (`Python 3.11+` recommended).
 
 ```bash
-git clone https://github.com/siyaskc/NetGit.git
-cd NetGit
+git clone https://github.com/siyaskc/NetGit-CLI.git
+cd NetGit-CLI
 python3 --version
 python3 cli.py
 ```
@@ -66,9 +67,12 @@ python3 cli.py
 
 ### 2. Standalone Linux Binary & SHA-256 Verification
 
-Download `netgit-linux-x86_64` and `SHA256SUMS.txt` from [GitHub Releases](https://github.com/siyaskc/NetGit/releases/latest), verify integrity first, and launch in CLI mode:
+Download `netgit-linux-x86_64` and `SHA256SUMS.txt` from [NetGit Releases (`siyaskc/NetGit`)](https://github.com/siyaskc/NetGit/releases/latest), verify integrity first, and launch in CLI mode:
 
 ```bash
+# Release binaries & checksums URL:
+# https://github.com/siyaskc/NetGit/releases/latest
+
 # Verify checksum with Linux sha256sum
 sha256sum netgit-linux-x86_64
 sha256sum -c SHA256SUMS.txt --ignore-missing
